@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <title>最小骨架模板</title>
+
+    <!-- Bootstrap 从本地 lib 目录加载（离线可用，断网也有样式）。
+         这个路径是相对本文件的：所以 bootstrap.min.css 必须在 wwwroot/lib/ 下面。 -->
+    <link rel="stylesheet" href="lib/bootstrap.min.css" />
+
+    <!-- 不需要网站小图标。不加这一行的话，F12 的 Console 里会有一条"找不到 favicon.ico"的红色报错，
+         虽然不影响功能，但会干扰你判断"到底有没有真的出错" -->
+    <link rel="icon" href="data:," />
+</head>
+<body class="bg-body-tertiary">
+
+    <!-- 蓝色导航栏 -->
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0">最小骨架模板</span>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="card shadow-sm">
+            <div class="card-header">这一页是从我电脑上的文件加载的</div>
+            <div class="card-body">
+
+                <p class="mb-2">
+                    能看到蓝色导航栏、圆角卡片和这些间距，说明下面三件事都成了：
+                </p>
+                <ul class="mb-3">
+                    <li>HTML 被复制到了输出目录（csproj 的复制规则生效了）</li>
+                    <li>虚拟域名 <code>app.local</code> 挂上了（WebView2 找得到这个文件夹）</li>
+                    <li>Bootstrap 加载成功（<code>lib/bootstrap.min.css</code> 路径是对的）</li>
+                </ul>
+
+                <hr />
+
+                <button id="btnSend" class="btn btn-primary" type="button">给 C# 发一条消息</button>
+                <span class="text-secondary ms-2 small">点一下，看窗口标题</span>
+
+                <p class="text-secondary small mt-3 mb-0">
+                    标题会变成 C# 收到的原始 JSON。标题能变，就说明
+                    <code>网页 → C#</code> 这条路通了。
+                </p>
+
+            </div>
+        </div>
+    </div>
+
+    <!--
+        脚本放在 body 最后，这样执行时 DOM 已经全部建好了。
+        骨架模板只有这一段脚本：只演示"消息能过去"。
+        对象消息、id 配对、call / await —— 都在第 5 步和第 6 步。
+    -->
+    <script>
+        document.getElementById('btnSend').addEventListener('click', function () {
+
+            // WebView2 会自己把这个对象转成 JSON 交给 C#，不用手动 JSON.stringify
+            window.chrome.webview.postMessage({
+                type: 'hello',
+                payload: { text: '骨架模板已连通' }
+            });
+        });
+    </script>
+</body>
+</html>

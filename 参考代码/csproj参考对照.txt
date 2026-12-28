@@ -1,0 +1,97 @@
+下面是你最终应该得到的 .csproj 文件内容。
+它很短，重点只有两处：① NuGet 包引用（VS 自动加的）② wwwroot 复制规则（必须手动加）。
+
+================================================================================
+一、完整内容（照这个对照你的文件）
+================================================================================
+
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- ① 这一组是装 WebView2 包之后自动出现的，不用手写
+       （VS Code：dotnet add package Microsoft.Web.WebView2 --version 1.0.4314.35；Visual Studio：管理 NuGet 程序包） -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+  </ItemGroup>
+
+  <!-- ② ★★ 必须手动加上这一组 ★★ -->
+  <ItemGroup>
+    <None Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
+
+
+================================================================================
+二、逐行说明
+================================================================================
+
+<OutputType>WinExe</OutputType>
+    生成 .exe，而且不带黑色控制台窗口。做窗口程序必须是这个。
+    如果写成了 Exe，程序一运行会先弹一个黑窗口在背后。
+
+<TargetFramework>net10.0-windows</TargetFramework>
+    注意结尾的 -windows。少了它，WinForms 相关的类型全都找不到，
+    会报“找不到类型或命名空间名 Form”。
+    如果你机器上装的是 .NET 8，这里就是 net8.0-windows。改这一处即可。
+
+<Nullable>enable</Nullable>
+    开启“可空引用类型”检查。会让编译器多给一些黄色警告，但也帮你提前发现空引用。
+    学习期可以保持开启；如果你觉得警告太吵看不下去，可以先改成 disable，不影响程序运行。
+
+<UseWindowsForms>true</UseWindowsForms>
+    告诉 SDK“这是 WinForms 项目”，于是 System.Windows.Forms、System.Drawing
+    这些命名空间会被自动引用，工具箱里也有控件了。
+
+<ImplicitUsings>enable</ImplicitUsings>
+    自动 using 一批常用命名空间（System、System.IO、System.Linq、System.Collections.Generic…）。
+    好处是代码短；代价是可能撞名字，比如 System.Threading.Timer 和
+    System.Windows.Forms.Timer 同时存在，只写 Timer 就会报二义性错误。
+    所以 MainForm.cs 里写的是完整的 System.Windows.Forms.Timer。
+
+
+================================================================================
+三、为什么是 <None Update="wwwroot\**\*" ...> 而不是 <Content Include="...">
+================================================================================
+
+作用：把 wwwroot 文件夹里的所有文件（含子目录里的 css、js、图片）
+      复制到输出目录，也就是
+      bin\Debug\net10.0-windows\wwwroot\
+      程序运行时就是从这个位置读网页的。
+
+为什么用 Update 而不是 Include：
+    SDK 风格的 csproj 默认会把所有“不是代码”的文件自动收集成 None 项，
+    wwwroot 里的文件已经在 None 里了。这时如果再用
+        <Content Include="wwwroot\**\*" ... />
+    同一个文件就同时属于 None 和 Content，MSBuild 会报重复包含的错误
+    （NETSDK1022）。用 Update 表示“给已经存在的项补一个属性”，干净利落。
+
+忘了加这一组的后果：
+    程序能编译通过，但一运行就报页面加载失败 / ERR_FILE_NOT_FOUND，
+    因为 bin\...\wwwroot 根本就不存在。这是这套模板里最容易忘的一步。
+
+关于 PreserveNewest：
+    意思是“只有源文件比输出文件新才复制”。
+    ★ 所以有个重要后果：程序正在运行时，你在项目里改了 index.html，
+      程序看到的还是旧的副本 —— 必须先重新编译（VS Code：关掉程序后重新 dotnet run；Visual Studio：Ctrl+Shift+B 重新生成），
+      再在窗体里按 F5 刷新页面，才能看到新内容。
+      很多人在这上面浪费过时间，以为是浏览器缓存。
+
+
+================================================================================
+四、顺手检查一下：这行不要有
+================================================================================
+
+如果你在别处看到别人推荐加这个：
+
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+除非你项目里真的有一个 app.manifest 文件，否则加了会直接报错找不到文件。
+本模板用不到，别加。

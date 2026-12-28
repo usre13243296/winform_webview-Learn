@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <title>WebView2 练习台</title>
+
+    <!-- 去同级的 lib 文件夹里找 Bootstrap 样式表。
+         这是"相对路径"：相对于 index.html 自己所在的目录，
+         所以 bootstrap.min.css 必须放在 wwwroot/lib/ 下面 -->
+    <link rel="stylesheet" href="lib/bootstrap.min.css" />
+
+    <!-- 这一行告诉网页"不需要网站小图标"。
+         不加的话，F12 的 Console 里会有一条红色报错（找不到 favicon.ico）——
+         虽然不影响功能，但会干扰你判断"到底有没有真的出错" -->
+    <link rel="icon" href="data:," />
+</head>
+<body class="bg-body-tertiary">
+
+    <!-- 蓝色导航栏 -->
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0">WebView2 练习台</span>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="card shadow-sm">
+            <div class="card-header">网页和 C# 之间的消息练习</div>
+            <div class="card-body">
+
+                <!-- ========== ① 网页 → C# ========== -->
+                <h6 class="text-secondary mt-2">① 网页 → C#</h6>
+                <div class="input-group mb-2" style="max-width: 480px;">
+                    <span class="input-group-text">问候内容</span>
+                    <input id="greetText" type="text" class="form-control" value="你好，C#！" />
+                    <button id="btnSayHello" class="btn btn-primary" type="button">发给 C#</button>
+                </div>
+                <p class="mb-0 text-secondary small">
+                    现在发出去的是一整个对象：<code>{ type: "greet", payload: { text: "…" } }</code>
+                </p>
+
+                <hr />
+
+                <!-- ========== ② C# → 网页 ========== -->
+                <h6 class="text-secondary">② C# → 网页</h6>
+                <p class="mb-0">
+                    来自 C# 的消息：
+                    <span id="csharpMessage" class="fw-bold text-primary">（还没有收到）</span>
+                </p>
+                <p class="mb-0 mt-2">
+                    C# 推送的时间：
+                    <span id="clockText" class="fw-bold text-primary">--:--:--</span>
+                </p>
+
+                <hr />
+
+                <!-- ========== ③ 网页提问，等 C# 回答 ========== -->
+                <h6 class="text-secondary">③ 网页提问，等 C# 回答</h6>
+                <p class="mb-2">
+                    <button id="btnAskTime" class="btn btn-success" type="button">问 C#：现在几点？</button>
+                    <span class="text-secondary ms-2 small">点了以后，网页会在这儿等 C# 回话</span>
+                </p>
+                <p class="mb-0">
+                    C# 的回答：
+                    <span id="timeFromCsharp" class="fw-bold text-success">（还没问过）</span>
+                </p>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 桥的部分：提问并等待回答 ==========
+        var seq = 0;         // 提问次数，用来生成号牌
+        var pending = {};    // 登记本：号牌 -> 还在等这个回答的人
+
+        // 提问：发一条带号牌的消息，返回一张"欠条"（Promise）
+        function call(type, payload) {
+            var id = 'req-' + (++seq);      // 拿一张号牌，例如 'req-1'
+
+            if (payload === undefined) {
+                payload = {};                // 没传数据，就传一个空对象
+            }
+
+            return new Promise(function (resolve) {
+                pending[id] = { resolve: resolve };      // 登记：谁在等这个号牌
+
+                window.chrome.webview.postMessage({
+                    id: id,
+                    type: type,
+                    payload: payload
+                });
+            });
+        }
+
+        // ========== ① 网页 → C#：点按钮，发一个对象（通知，不等回答）==========
+        document.getElementById('btnSayHello').addEventListener('click', function () {
+            var text = document.getElementById('greetText').value;
+
+            window.chrome.webview.postMessage({
+                type: 'greet',              // 这条消息叫什么（干什么用）
+                payload: { text: text }     // 真正要传的数据
+            });
+        });
+
+        // ========== ③ 网页提问、等回答 ==========
+        document.getElementById('btnAskTime').addEventListener('click', async function () {
+            // 函数前面要写 async，因为里面有 await
+            var result = await call('getTime');      // 在这儿等，C# 回答了再往下走
+
+            // 能执行到这一行，说明 C# 已经回答了，result 就是它回的数据
+            document.getElementById('timeFromCsharp').textContent =
+                result.time + '（' + result.date + '）';
+        });
+
+        // ========== ② C# → 网页：收到的都是对象 ==========
+        window.chrome.webview.addEventListener('message', function (event) {
+            var msg = event.data;
+
+            // ★ 先判断：这是不是"某个提问的回答"？特征是：带着 id，而且这个 id 在登记本里 ★
+            if (msg.id && pending[msg.id]) {
+                var waiter = pending[msg.id];    // 找出还在等的那个人
+                delete pending[msg.id];          // 销号（这单送到了）
+                waiter.resolve(msg.data);        // 把 C# 给的 data 交给他
+                return;                          // 是回答，就不再往下处理
+            }
+
+            // 不是回答，就是 C# 主动推来的
+            if (msg.type === 'greetReply') {
+                document.getElementById('csharpMessage').textContent = msg.text;
+
+            } else if (msg.type === 'clock') {
+                document.getElementById('clockText').textContent = msg.time;
+            }
+        });
+    </script>
+</body>
+</html>

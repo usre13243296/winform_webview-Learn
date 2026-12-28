@@ -1,0 +1,66 @@
+/* ============================================================================
+ * app.css —— 只放 Bootstrap 没提供的少量自定义样式
+ * Bootstrap 负责布局、颜色、按钮、卡片；这里只管“消息日志面板”和几个小细节。
+ * ========================================================================== */
+
+/* 消息日志面板：固定高度 + 内部滚动，不然消息一多把页面撑得老长 */
+.log-box {
+    max-height: 320px;
+    overflow-y: auto;
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+}
+
+.log-line {
+    padding: 6px 12px;
+    border-bottom: 1px dashed #e3e6ea;
+    border-left: 4px solid transparent;
+}
+
+/* 发出（网页 → C#）用蓝色，收到（C# → 网页）用绿色，一眼看出方向 */
+.log-line.log-out {
+    border-left-color: #0d6efd;
+}
+
+.log-line.log-in {
+    border-left-color: #198754;
+}
+
+.log-head {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #495057;
+}
+
+.log-json {
+    margin: 4px 0 0 0;
+    padding: 6px 8px;
+    background-color: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+/* 等宽字体显示时间、路径、尺寸这类“数据”，看着更像调试工具 */
+.mono {
+    font-family: Consolas, "Courier New", monospace;
+}
+
+/* 卡片标题里的代码片段别太大 */
+.card-header code {
+    font-size: 0.85em;
+}
+
+/* 窄窗口（把窗体拖得很窄）时，卡片间距不至于挤在一起 */
+@media (max-width: 575.98px) {
+    .container-fluid {
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+}

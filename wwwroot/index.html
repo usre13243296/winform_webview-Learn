@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WinForms + WebView2 桥接练习</title>
+
+    <!--
+        Bootstrap 从本地 lib 目录加载（离线可用，断网也有样式）。
+        想换成 CDN 的话，把下面这行换成注释里的那行就行 —— 只改这一处。
+    -->
+    <link rel="stylesheet" href="lib/bootstrap.min.css" />
+    <!-- CDN 写法：<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" /> -->
+
+    <link rel="stylesheet" href="css/app.css" />
+
+    <!-- 不需要网站小图标。不加这一行的话，F12 的 Console 里会有一条"找不到 favicon.ico"的红色报错，
+         虽然不影响功能，但会干扰你判断"到底有没有真的出错" -->
+    <link rel="icon" href="data:," />
+</head>
+<body class="bg-body-tertiary">
+
+    <!-- ================= 顶栏 ================= -->
+    <nav class="navbar navbar-dark bg-primary shadow-sm">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">WinForms + WebView2 桥接练习</span>
+            <!-- 这个徽章由 app.js 根据是否检测到 window.chrome.webview 来改文字和颜色 -->
+            <span id="bridgeStatus" class="badge text-bg-secondary">正在检测桥接…</span>
+        </div>
+    </nav>
+
+    <div class="container-fluid py-3">
+
+        <!-- 不在 WebView2 环境里时才显示（默认隐藏，由 JS 去掉 d-none） -->
+        <div id="envWarning" class="alert alert-danger d-none" role="alert">
+            <h6 class="alert-heading">⚠ 当前不在 WebView2 环境里</h6>
+            <p class="mb-0 small">
+                <code>window.chrome.webview</code> 不存在，所有按钮都发不出消息，日志里也只会有“发出”没有“收到”。<br />
+                多半是因为你直接双击了 <code>index.html</code> 用浏览器打开。<br />
+                正确做法：回到 Visual Studio，按 <kbd>F5</kbd> 运行窗体，页面会在窗体里被加载，桥才会接上。
+            </p>
+        </div>
+
+        <!-- 出错提示区，由 app.js 往里写内容 -->
+        <div id="errorBox" class="alert alert-warning d-none" role="alert"></div>
+
+        <div class="row g-3">
+
+            <!-- ========== ① 网页 → C# 单向消息 ========== -->
+            <div class="col-12 col-xl-6">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>① 网页 → C# 单向消息 <code>Bridge.send()</code></span>
+                        <span class="badge text-bg-light">不等回复</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-secondary small mb-2">
+                            只负责“告诉 C# 一声”，不关心 C# 怎么处理。<br />
+                            C# 收到后会改写<b>窗体标题栏</b>，抬头看窗口标题就知道消息真的过去了。
+                        </p>
+                        <div class="input-group">
+                            <span class="input-group-text">内容</span>
+                            <input id="pingText" type="text" class="form-control" value="你好，C#！" />
+                            <button id="btnPing" class="btn btn-primary" type="button">发送 ping</button>
+                        </div>
+                        <div class="form-text mt-2">
+                            本页已发送 <span id="pingCount" class="fw-bold">0</span> 次（页面上自己数的，C# 不会回复）
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== ② 请求-响应：选文件夹 ========== -->
+            <div class="col-12 col-xl-6">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>② 请求-响应 <code>await Bridge.call()</code></span>
+                        <span class="badge text-bg-info">网页 await 结果</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-secondary small mb-2">
+                            网页发命令，C# 弹出一个 WinForms 的“选择文件夹”对话框，<br />
+                            选完的路径会回传给网页 —— 这就是<b>纯网页做不到</b>的事。
+                        </p>
+                        <button id="btnSelectFolder" class="btn btn-success" type="button">
+                            让 C# 弹出文件夹选择框
+                        </button>
+                        <div class="mt-3">
+                            <div class="text-secondary small">C# 回传的路径：</div>
+                            <div id="folderPath" class="mono small bg-body-secondary p-2 rounded border">
+                                还没调用过
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== ③ 请求-响应：取复杂对象 ========== -->
+            <div class="col-12 col-xl-6">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>③ 让 C# 返回一个对象 <code>getSystemInfo</code></span>
+                        <span class="badge text-bg-info">对象 ↔ JSON</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-secondary small mb-2">
+                            C# 返回 <code>Dictionary&lt;string, string&gt;</code>，<br />
+                            自动变成 JSON 对象传到网页，这里直接用表格铺出来。
+                        </p>
+                        <button id="btnSysInfo" class="btn btn-outline-primary" type="button">
+                            获取系统信息
+                        </button>
+                        <table class="table table-sm table-striped mt-3 mb-0">
+                            <tbody id="sysInfoBody">
+                                <tr>
+                                    <td class="text-secondary small">还没有数据，点上面的按钮试试</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== ④ C# → 网页 主动推送 ========== -->
+            <div class="col-12 col-xl-6">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>④ C# → 网页 主动推送 <code>Bridge.on()</code></span>
+                        <span class="badge text-bg-success">不用网页先问</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-secondary small mb-2">
+                            C# 侧的定时器每秒推一次时间；窗体大小改变时推一次尺寸。<br />
+                            下面的开关会反过来命令 C# 停/开定时器 —— 消息是<b>双向</b>的。
+                        </p>
+
+                        <div class="row g-2 align-items-center mb-3">
+                            <div class="col-auto">
+                                <span class="text-secondary small">C# 推送的当前时间：</span>
+                            </div>
+                            <div class="col-auto">
+                                <span id="clockTime" class="mono fs-5 fw-bold text-primary">--:--:--</span>
+                            </div>
+                            <div class="col-auto">
+                                <span class="badge text-bg-secondary">第 <span id="clockCount">0</span> 次</span>
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" role="switch" id="clockSwitch" />
+                            <label class="form-check-label" for="clockSwitch">让 C# 每秒推送一次时间</label>
+                        </div>
+
+                        <ul class="list-unstyled small mb-0">
+                            <li>
+                                窗体内容区尺寸（C# 推送）：
+                                <span id="winSize" class="mono fw-bold">--</span>
+                                <span class="text-secondary">（拖动窗体边框试试）</span>
+                            </li>
+                            <li class="mt-1">
+                                启动握手：
+                                <span id="readyInfo" class="text-secondary">等待 C# 就绪…</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== ⑤ 消息日志 ========== -->
+            <div class="col-12">
+                <div class="card shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span>⑤ 消息日志（原始 JSON，最新在最上面）</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge text-bg-primary">→ 发出</span>
+                            <span class="badge text-bg-success">← 收到</span>
+                            <button id="btnClearLog" class="btn btn-sm btn-outline-secondary" type="button">
+                                清空
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="logBox" class="log-box"></div>
+                    </div>
+                </div>
+                <p class="text-secondary small mt-2 mb-0">
+                    排查桥接问题就看这里：有没有发出、C# 有没有回、回的 JSON 长什么样。<br />
+                    在窗体里按 <kbd>F12</kbd> 可以打开开发者工具，Console 里能看到 <code>console.log</code> 的输出。
+                </p>
+            </div>
+
+        </div>
+    </div>
+
+    <!--
+        脚本放在 body 最后，这样执行时 DOM 已经全部建好了，不用再写 DOMContentLoaded。
+        bridge.js 必须在 app.js 前面：app.js 依赖它提供的 window.Bridge。
+    -->
+    <script src="lib/bootstrap.bundle.min.js"></script>
+    <script src="js/bridge.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
