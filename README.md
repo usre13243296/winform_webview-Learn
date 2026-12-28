@@ -1,0 +1,2 @@
+# -winform_webview-
+这是一个用于小白入门上位机，学习怎么把网页嵌入winform里面来和C#业务代码交互数据的教程，如今很多上位机工业公司都开始使用vue,html5,web方案学习webiview入门时间很重要的事情
